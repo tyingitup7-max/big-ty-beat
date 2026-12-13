@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 
 const producerImage = "/producer-photo.jpg";
 
@@ -198,9 +199,11 @@ function BeatCard({
     <div style={styles.card}>
       <div style={styles.cardImage}>
         {!showFallback ? (
-          <img
+          <Image
             src={beat.image}
             alt={beat.title}
+            width={300}
+            height={300}
             style={styles.cardRealImage}
             onError={() => onImageError(beat.id)}
           />
@@ -273,9 +276,11 @@ function StickyPlayer({ activeBeat, isPlaying, currentTime, duration, onTogglePl
       <div style={styles.playerBar}>
         <div style={styles.playerMeta}>
           <div style={styles.playerArtWrap}>
-            <img
+            <Image
               src={activeBeat.image}
               alt={activeBeat.title}
+              width={50}
+              height={50}
               style={styles.playerArt}
               onError={(e) => {
                 e.currentTarget.style.display = "none";
@@ -436,6 +441,7 @@ export default function Page() {
   const [cartOpen, setCartOpen] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef(null);
 
   const router = useRouter();
@@ -448,6 +454,27 @@ export default function Page() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    const updateIsPlaying = () => {
+      setIsPlaying(!!audioRef.current && !audioRef.current.paused && activeBeatId !== null);
+    };
+
+    updateIsPlaying();
+
+    const audio = audioRef.current;
+    if (audio) {
+      audio.addEventListener('play', updateIsPlaying);
+      audio.addEventListener('pause', updateIsPlaying);
+      audio.addEventListener('ended', updateIsPlaying);
+
+      return () => {
+        audio.removeEventListener('play', updateIsPlaying);
+        audio.removeEventListener('pause', updateIsPlaying);
+        audio.removeEventListener('ended', updateIsPlaying);
+      };
+    }
+  }, [activeBeatId]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -468,7 +495,6 @@ export default function Page() {
   const victoryBeats = beats.filter((beat) => beat.mood === "Victory");
   const exclusiveBeats = beats.filter((beat) => beat.exclusive).slice(0, 3);
   const activeBeat = beats.find((beat) => beat.id === activeBeatId) || null;
-  const isPlaying = !!audioRef.current && !audioRef.current.paused && activeBeatId !== null;
   const cartTotal = cartItems.reduce((sum, item) => sum + item.license.price, 0);
 
   function onImageError(id) {
@@ -621,9 +647,11 @@ export default function Page() {
                 <span style={styles.goldBadge}>BIG TY</span>
               </div>
               {!heroImageError ? (
-                <img
+                <Image
                   src={producerImage}
                   alt="BIG TY producer portrait"
+                  width={400}
+                  height={400}
                   style={styles.heroRealImage}
                   onError={() => setHeroImageError(true)}
                 />
@@ -823,9 +851,11 @@ export default function Page() {
       <section style={styles.sectionDark}>
         <div style={styles.aboutGrid}>
           {!aboutImageError ? (
-            <img
+            <Image
               src={producerImage}
               alt="BIG TY producer portrait"
+              width={400}
+              height={400}
               style={styles.aboutRealImage}
               onError={() => setAboutImageError(true)}
             />

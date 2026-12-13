@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { beatFiles } from "@/data/beat-files";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -19,6 +20,7 @@ export default function CheckoutPage() {
       try {
         const parsed = JSON.parse(savedCart);
         if (Array.isArray(parsed)) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect
           setCartItems(parsed);
         }
       } catch (error) {
@@ -53,59 +55,54 @@ export default function CheckoutPage() {
     return (totalCents / 100).toFixed(2);
   }, [totalCents]);
 
-  async function handleCashAppCheckout() {
-    if (!window.Square) {
-      setStatus("Square SDK not loaded yet");
-      return;
+  useEffect(() => {
+    if (!squareReady || !cartItems.length) return;
+
+    async function attachCashAppPay() {
+      try {
+        const payments = window.Square.payments(
+          process.env.NEXT_PUBLIC_SQUARE_APP_ID,
+          process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID
+        );
+
+        const paymentRequest = payments.paymentRequest({
+          countryCode: "US",
+          currencyCode: "USD",
+          total: {
+            amount: totalDisplay,
+            label: "BIG TY BEATS Order",
+          },
+        });
+
+        const cashAppPay = await payments.cashAppPay(paymentRequest, {
+          redirectURL: `${window.location.origin}/checkout`,
+          referenceId: `big-ty-beats-${Date.now()}`,
+        });
+
+        await cashAppPay.attach('#cash-app-button');
+
+        cashAppPay.addEventListener('tokenization', async (event) => {
+          const { tokenResult } = event.detail;
+          if (tokenResult.status !== "OK") {
+            setStatus("Cash App tokenization failed");
+            console.error("Tokenization result:", tokenResult);
+            return;
+          }
+
+          await processPayment(tokenResult.token);
+        });
+      } catch (error) {
+        console.error("Failed to attach Cash App Pay:", error);
+        setStatus("Failed to initialize Cash App Pay");
+      }
     }
 
-    if (!cartItems.length) {
-      setStatus("Your cart is empty");
-      return;
-    }
+    attachCashAppPay();
+  }, [squareReady, cartItems, totalDisplay]);
 
-    if (!process.env.NEXT_PUBLIC_SQUARE_APP_ID || process.env.NEXT_PUBLIC_SQUARE_APP_ID === 'REPLACE_WITH_APP_ID') {
-      setStatus("Please configure your Square App ID in .env.local");
-      return;
-    }
-
-    if (!process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID || process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID === 'REPLACE_WITH_LOCATION_ID') {
-      setStatus("Please configure your Square Location ID in .env.local");
-      return;
-    }
-
+  async function processPayment(token) {
     try {
       setLoading(true);
-      setStatus("Initializing Cash App Pay...");
-
-      const payments = window.Square.payments(
-        process.env.NEXT_PUBLIC_SQUARE_APP_ID,
-        process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID
-      );
-
-      const paymentRequest = payments.paymentRequest({
-        countryCode: "US",
-        currencyCode: "USD",
-        total: {
-          amount: totalDisplay,
-          label: "BIG TY BEATS Order",
-        },
-      });
-
-      const cashAppPay = await payments.cashAppPay(paymentRequest, {
-        redirectURL: `${window.location.origin}/checkout`,
-        referenceId: `big-ty-beats-${Date.now()}`,
-      });
-
-      const tokenResult = await cashAppPay.tokenize();
-
-      if (tokenResult.status !== "OK") {
-        setLoading(false);
-        setStatus("Cash App tokenization failed");
-        console.error("Tokenization result:", tokenResult);
-        return;
-      }
-
       setStatus("Creating Square order...");
 
       const orderRes = await fetch("/api/square-order", {
@@ -132,6 +129,40 @@ export default function CheckoutPage() {
         return;
       }
 
+      setStatus("Saving order record...");
+
+      const recordRes = await fetch("/api/create-order-record", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          squareOrderId: orderData.order.id,
+          customerEmail: "buyer@example.com", // Replace with real email from form
+          customerName: "Customer", // Replace with real name
+          totalCents,
+          items: cartItems.map((item) => ({
+            beatTitle: item.beat.title,
+            beatSubtitle: item.beat.subtitle,
+            licenseId: item.license.id,
+            licenseName: item.license.name,
+            priceCents: item.license.price * 100,
+            blobPath:
+              beatFiles[item.beat.title]?.[item.license.id]?.blobPath ||
+              `deliveries/${item.beat.title.toLowerCase().replace(/\s+/g, '-')}/${item.license.id}.zip`,
+          })),
+        }),
+      });
+
+      const recordData = await recordRes.json();
+
+      if (!recordData.ok) {
+        setLoading(false);
+        setStatus("Order record failed");
+        console.error("Record error:", recordData);
+        return;
+      }
+
       setStatus("Charging payment...");
 
       const paymentRes = await fetch("/api/square-payment", {
@@ -140,7 +171,7 @@ export default function CheckoutPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          sourceId: tokenResult.token,
+          sourceId: token,
           amount: totalCents,
           currency: "USD",
           orderId: orderData.order.id,
@@ -170,8 +201,8 @@ export default function CheckoutPage() {
       }
     } catch (error) {
       setLoading(false);
-      setStatus("Cash App checkout failed");
-      console.error("Checkout error:", error);
+      setStatus("Payment processing failed");
+      console.error("Payment error:", error);
     }
   }
 
@@ -201,20 +232,14 @@ export default function CheckoutPage() {
             </div>
           </div>
 
-          <button
+          <div
+            id="cash-app-button"
             style={{
               ...styles.cashAppButton,
               opacity: !cartItems.length || loading || !squareReady ? 0.6 : 1,
-              cursor:
-                !cartItems.length || loading || !squareReady
-                  ? "not-allowed"
-                  : "pointer",
+              pointerEvents: !cartItems.length || loading || !squareReady ? 'none' : 'auto',
             }}
-            onClick={handleCashAppCheckout}
-            disabled={!cartItems.length || loading || !squareReady}
-          >
-            Pay with Cash App
-          </button>
+          ></div>
 
           <button style={styles.backButton} onClick={handleBackToStore}>
             Back To Store
