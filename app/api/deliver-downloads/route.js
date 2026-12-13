@@ -24,19 +24,10 @@ export async function GET(request) {
 
     return Response.redirect(blob.url, 302);
   } catch (error) {
+    console.error("Error in deliver-downloads API:", error);
     return Response.json(
       { ok: false, error: error.message || "Delivery failed" },
       { status: 500 }
     );
-  }
-}
-    return Response.redirect(downloadUrl, 302);
-  } catch (error) {
-    console.error('Error in deliver-downloads API:', error);
-
-    return new Response(JSON.stringify({ error: 'Failed to process download request' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
   }
 }
