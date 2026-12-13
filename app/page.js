@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 
-const producerImage = "/producer-photo.jpg";
+const producerImage = "/covers/producer-photo.jpg";
 
 const licenseOptions = [
   {
@@ -656,7 +656,7 @@ export default function Page() {
                   onError={() => setHeroImageError(true)}
                 />
               ) : (
-                <div style={styles.heroImagePlaceholder}>ADD YOUR PHOTO AS public/producer-photo.jpg</div>
+                <div style={styles.heroImagePlaceholder}>ADD YOUR PHOTO AS public/covers/producer-photo.jpg</div>
               )}
               <WaveBars />
             </div>
@@ -860,7 +860,7 @@ export default function Page() {
               onError={() => setAboutImageError(true)}
             />
           ) : (
-            <div style={styles.aboutImage}>ADD YOUR PRODUCER PHOTO TO public/producer-photo.jpg</div>
+            <div style={styles.aboutImage}>ADD YOUR PRODUCER PHOTO TO public/covers/producer-photo.jpg</div>
           )}
 
           <div>
